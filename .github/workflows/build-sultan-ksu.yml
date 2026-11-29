@@ -8,9 +8,8 @@ on:
         required: true
         type: choice
         options:
-          - 'master'
-          - 'staging'
-        default: 'master'
+          - 'rebase'
+        default: 'rebase'
       hook_mode:
         description: 'Hook Mode to Build'
         required: true
@@ -76,7 +75,7 @@ env:
   SUSFS_REPO_URL: https://gitlab.com/simonpunk/susfs4ksu
   SUSFS_REPO_BRANCH: sultan-shiba-susfs-minimal
   SCRIPTS_REPO: https://github.com/TheSillyOk/sh
-  KSU_REPO: yapixel/KernelSU
+  KSU_REPO: RexxSU/KernelSU
   ARM_TOOLCHAIN_VERSION: "14.2.rel1"
   CCACHE_DIR: "${{ github.workspace }}/.ccache"
   CCACHE_COMPILERCHECK: "content"
@@ -147,10 +146,10 @@ jobs:
           path: |
             ${{ github.workspace }}/.ccache
             ${{ github.workspace }}/arm-gnu-toolchain-${{ env.ARM_TOOLCHAIN_VERSION }}-x86_64-aarch64-none-linux-gnu
-          key: toolchain-${{ runner.os }}-arm-gnu-${{ env.ARM_TOOLCHAIN_VERSION }}-${{ github.event.inputs.ksu_branch || 'master' }}-manual-${{ matrix.enable_susfs }}-${{ github.run_id }}
+          key: toolchain-${{ runner.os }}-arm-gnu-${{ env.ARM_TOOLCHAIN_VERSION }}-${{ github.event.inputs.ksu_branch || 'rebase' }}-manual-${{ matrix.enable_susfs }}-${{ github.run_id }}
           restore-keys: |
-            toolchain-${{ runner.os }}-arm-gnu-${{ env.ARM_TOOLCHAIN_VERSION }}-${{ github.event.inputs.ksu_branch || 'master' }}-manual-${{ matrix.enable_susfs }}-
-            toolchain-${{ runner.os }}-arm-gnu-${{ env.ARM_TOOLCHAIN_VERSION }}-${{ github.event.inputs.ksu_branch || 'master' }}-manual-
+            toolchain-${{ runner.os }}-arm-gnu-${{ env.ARM_TOOLCHAIN_VERSION }}-${{ github.event.inputs.ksu_branch || 'rebase' }}-manual-${{ matrix.enable_susfs }}-
+            toolchain-${{ runner.os }}-arm-gnu-${{ env.ARM_TOOLCHAIN_VERSION }}-${{ github.event.inputs.ksu_branch || 'rebase' }}-manual-
             toolchain-${{ runner.os }}-arm-gnu-${{ env.ARM_TOOLCHAIN_VERSION }}-manual-
             toolchain-${{ runner.os }}-arm-gnu-${{ env.ARM_TOOLCHAIN_VERSION }}-
 
@@ -196,7 +195,7 @@ jobs:
 
       - name: Verify KSU Branch Exists
         run: |
-          KSU_BRANCH="${{ github.event.inputs.ksu_branch || 'master' }}"
+          KSU_BRANCH="${{ github.event.inputs.ksu_branch || 'rebase' }}"
           echo "🔍 Verifying KSU branch '$KSU_BRANCH' exists in ${{ env.KSU_REPO }}..."
           if ! git ls-remote --heads https://github.com/${{ env.KSU_REPO }}.git "$KSU_BRANCH" | grep -q "$KSU_BRANCH"; then
             echo "❌ ERROR: Branch '$KSU_BRANCH' does not exist in ${{ env.KSU_REPO }}"
@@ -263,13 +262,13 @@ jobs:
             S_TAG="latest"
           fi
           
-          KSU_BRANCH="${{ github.event.inputs.ksu_branch || 'master' }}"
+          KSU_BRANCH="${{ github.event.inputs.ksu_branch || 'rebase' }}"
           
           # Get KSU version with proper error handling and Makefile fallback
           echo "🔍 Fetching KernelSU version from branch: $KSU_BRANCH..."
           K_VER=""
           if command -v bc >/dev/null 2>&1 && [ -x "./sh/get_ksuver.sh" ]; then
-            RAW_K_VER=$(./sh/get_ksuver.sh "yapixel" "KernelSU" "$KSU_BRANCH" 2>/dev/null || true)
+            RAW_K_VER=$(LC_ALL=C ./sh/get_ksuver.sh "RexxSU" "KernelSU" "$KSU_BRANCH" 2>/dev/null || true)
             if [[ "$RAW_K_VER" =~ ^[0-9]+$ ]]; then
               K_VER="$RAW_K_VER"
             fi
@@ -333,7 +332,7 @@ jobs:
         run: |
           set -e
           
-          KSU_BRANCH="${{ github.event.inputs.ksu_branch || 'master' }}"
+          KSU_BRANCH="${{ github.event.inputs.ksu_branch || 'rebase' }}"
           
           echo "📥 Setting up KernelSU ($KSU_BRANCH)..."
           git clone --depth=1 --single-branch --no-tags --branch="$KSU_BRANCH" "https://github.com/${{ env.KSU_REPO }}" KernelSU
@@ -553,13 +552,6 @@ jobs:
           cat sultan/out/google-devices/gs201/dts/*.dtb > AK3/dtb || { echo "❌ Failed to copy DTB"; exit 1; }
           
           DATE=$(date +'%y%m%d')
-          KSU_BRANCH="${{ github.event.inputs.ksu_branch || 'master' }}"
-          
-          if [ "$KSU_BRANCH" = "staging" ]; then
-            BRANCH_TAG="-staging"
-          else
-            BRANCH_TAG=""
-          fi
           
           if [ "${{ matrix.enable_susfs }}" = "true" ]; then
             SUSFS_TAG="-SUSFS_${SUSFS_VER}"
@@ -567,7 +559,7 @@ jobs:
             SUSFS_TAG=""
           fi
           
-          BASE_NAME="KSU_Sultan_gs201_${KERNEL_VER}+${K_VER}${BRANCH_TAG}-manual${SUSFS_TAG}-${DATE}"
+          BASE_NAME="KSU_Sultan_gs201_${KERNEL_VER}+${K_VER}-manual${SUSFS_TAG}-${DATE}"
           ZIP_NAME="${BASE_NAME}.zip"
           
           echo "📦 Packaging AnyKernel3: $ZIP_NAME"
@@ -634,7 +626,7 @@ jobs:
           path: |
             ${{ github.workspace }}/.ccache
             ${{ github.workspace }}/arm-gnu-toolchain-${{ env.ARM_TOOLCHAIN_VERSION }}-x86_64-aarch64-none-linux-gnu
-          key: toolchain-${{ runner.os }}-arm-gnu-${{ env.ARM_TOOLCHAIN_VERSION }}-${{ github.event.inputs.ksu_branch || 'master' }}-manual-${{ matrix.enable_susfs }}-${{ github.run_id }}
+          key: toolchain-${{ runner.os }}-arm-gnu-${{ env.ARM_TOOLCHAIN_VERSION }}-${{ github.event.inputs.ksu_branch || 'rebase' }}-manual-${{ matrix.enable_susfs }}-${{ github.run_id }}
 
   build_lsm:
     name: LSM Hook (SUSFS=${{ matrix.enable_susfs }})
@@ -684,10 +676,10 @@ jobs:
           path: |
             ${{ github.workspace }}/.ccache
             ${{ github.workspace }}/arm-gnu-toolchain-${{ env.ARM_TOOLCHAIN_VERSION }}-x86_64-aarch64-none-linux-gnu
-          key: toolchain-${{ runner.os }}-arm-gnu-${{ env.ARM_TOOLCHAIN_VERSION }}-${{ github.event.inputs.ksu_branch || 'master' }}-lsm-${{ matrix.enable_susfs }}-${{ github.run_id }}
+          key: toolchain-${{ runner.os }}-arm-gnu-${{ env.ARM_TOOLCHAIN_VERSION }}-${{ github.event.inputs.ksu_branch || 'rebase' }}-lsm-${{ matrix.enable_susfs }}-${{ github.run_id }}
           restore-keys: |
-            toolchain-${{ runner.os }}-arm-gnu-${{ env.ARM_TOOLCHAIN_VERSION }}-${{ github.event.inputs.ksu_branch || 'master' }}-lsm-${{ matrix.enable_susfs }}-
-            toolchain-${{ runner.os }}-arm-gnu-${{ env.ARM_TOOLCHAIN_VERSION }}-${{ github.event.inputs.ksu_branch || 'master' }}-lsm-
+            toolchain-${{ runner.os }}-arm-gnu-${{ env.ARM_TOOLCHAIN_VERSION }}-${{ github.event.inputs.ksu_branch || 'rebase' }}-lsm-${{ matrix.enable_susfs }}-
+            toolchain-${{ runner.os }}-arm-gnu-${{ env.ARM_TOOLCHAIN_VERSION }}-${{ github.event.inputs.ksu_branch || 'rebase' }}-lsm-
             toolchain-${{ runner.os }}-arm-gnu-${{ env.ARM_TOOLCHAIN_VERSION }}-lsm-
             toolchain-${{ runner.os }}-arm-gnu-${{ env.ARM_TOOLCHAIN_VERSION }}-
 
@@ -733,7 +725,7 @@ jobs:
 
       - name: Verify KSU Branch Exists
         run: |
-          KSU_BRANCH="${{ github.event.inputs.ksu_branch || 'master' }}"
+          KSU_BRANCH="${{ github.event.inputs.ksu_branch || 'rebase' }}"
           echo "🔍 Verifying KSU branch '$KSU_BRANCH' exists in ${{ env.KSU_REPO }}..."
           if ! git ls-remote --heads https://github.com/${{ env.KSU_REPO }}.git "$KSU_BRANCH" | grep -q "$KSU_BRANCH"; then
             echo "❌ ERROR: Branch '$KSU_BRANCH' does not exist in ${{ env.KSU_REPO }}"
@@ -800,13 +792,13 @@ jobs:
             S_TAG="latest"
           fi
           
-          KSU_BRANCH="${{ github.event.inputs.ksu_branch || 'master' }}"
+          KSU_BRANCH="${{ github.event.inputs.ksu_branch || 'rebase' }}"
           
           # Get KSU version with proper error handling and Makefile fallback
           echo "🔍 Fetching KernelSU version from branch: $KSU_BRANCH..."
           K_VER=""
           if command -v bc >/dev/null 2>&1 && [ -x "./sh/get_ksuver.sh" ]; then
-            RAW_K_VER=$(./sh/get_ksuver.sh "yapixel" "KernelSU" "$KSU_BRANCH" 2>/dev/null || true)
+            RAW_K_VER=$(LC_ALL=C ./sh/get_ksuver.sh "RexxSU" "KernelSU" "$KSU_BRANCH" 2>/dev/null || true)
             if [[ "$RAW_K_VER" =~ ^[0-9]+$ ]]; then
               K_VER="$RAW_K_VER"
             fi
@@ -870,7 +862,7 @@ jobs:
         run: |
           set -e
           
-          KSU_BRANCH="${{ github.event.inputs.ksu_branch || 'master' }}"
+          KSU_BRANCH="${{ github.event.inputs.ksu_branch || 'rebase' }}"
           
           echo "📥 Setting up KernelSU ($KSU_BRANCH)..."
           git clone --depth=1 --single-branch --no-tags --branch="$KSU_BRANCH" "https://github.com/${{ env.KSU_REPO }}" KernelSU
@@ -1066,13 +1058,6 @@ jobs:
           cat sultan/out/google-devices/gs201/dts/*.dtb > AK3/dtb || { echo "❌ Failed to copy DTB"; exit 1; }
           
           DATE=$(date +'%y%m%d')
-          KSU_BRANCH="${{ github.event.inputs.ksu_branch || 'master' }}"
-          
-          if [ "$KSU_BRANCH" = "staging" ]; then
-            BRANCH_TAG="-staging"
-          else
-            BRANCH_TAG=""
-          fi
           
           if [ "${{ matrix.enable_susfs }}" = "true" ]; then
             SUSFS_TAG="-SUSFS_${SUSFS_VER}"
@@ -1080,7 +1065,7 @@ jobs:
             SUSFS_TAG=""
           fi
           
-          BASE_NAME="KSU_Sultan_gs201_${KERNEL_VER}+${K_VER}${BRANCH_TAG}-lsm${SUSFS_TAG}-${DATE}"
+          BASE_NAME="KSU_Sultan_gs201_${KERNEL_VER}+${K_VER}-lsm${SUSFS_TAG}-${DATE}"
           ZIP_NAME="${BASE_NAME}.zip"
           
           echo "📦 Packaging AnyKernel3: $ZIP_NAME"
@@ -1147,7 +1132,7 @@ jobs:
           path: |
             ${{ github.workspace }}/.ccache
             ${{ github.workspace }}/arm-gnu-toolchain-${{ env.ARM_TOOLCHAIN_VERSION }}-x86_64-aarch64-none-linux-gnu
-          key: toolchain-${{ runner.os }}-arm-gnu-${{ env.ARM_TOOLCHAIN_VERSION }}-${{ github.event.inputs.ksu_branch || 'master' }}-lsm-${{ matrix.enable_susfs }}-${{ github.run_id }}
+          key: toolchain-${{ runner.os }}-arm-gnu-${{ env.ARM_TOOLCHAIN_VERSION }}-${{ github.event.inputs.ksu_branch || 'rebase' }}-lsm-${{ matrix.enable_susfs }}-${{ github.run_id }}
 
   release:
     name: Publish Release
@@ -1175,7 +1160,7 @@ jobs:
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-          KSU_BRANCH: ${{ github.event.inputs.ksu_branch || 'master' }}
+          KSU_BRANCH: ${{ github.event.inputs.ksu_branch || 'rebase' }}
         run: |
           DATE=$(date +"%y%m%d")
           TAG="${DATE}-sultan"
@@ -1212,13 +1197,7 @@ jobs:
             KSU_DISPLAY="\`$KSU_BRANCH\` (\`$KSU_VER\`)"
           fi
 
-          PRERELEASE_FLAG=""
-          if [ "$KSU_BRANCH" = "staging" ]; then
-            PRERELEASE_FLAG="--prerelease"
-            RELEASE_TITLE="Pixel 7 Sultan Kernel ${KERNEL_VER} (Staging)"
-          else
-            RELEASE_TITLE="Pixel 7 Sultan Kernel ${KERNEL_VER}"
-          fi
+          RELEASE_TITLE="Pixel 7 Sultan Kernel ${KERNEL_VER}"
           BUILD_TIME="$(date -u +'%Y-%m-%d %H:%M:%S UTC')"
 
           {
@@ -1240,14 +1219,12 @@ jobs:
             gh release upload "$TAG" $ZIP_FILES --clobber
             gh release edit "$TAG" \
               --target "${{ github.sha }}" \
-              $PRERELEASE_FLAG \
               --title "$RELEASE_TITLE" \
               --notes-file release_body.md
           else
             echo "🚀 Creating new release for $TAG..."
             gh release create "$TAG" $ZIP_FILES \
               --target "${{ github.sha }}" \
-              $PRERELEASE_FLAG \
               --title "$RELEASE_TITLE" \
               --notes-file release_body.md
           fi

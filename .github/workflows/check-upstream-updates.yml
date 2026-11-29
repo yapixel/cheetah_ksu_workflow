@@ -36,8 +36,8 @@ jobs:
             exit 1
           fi
 
-          KSU_REPO=$(jq -r '.ksu_repo // "yapixel/KernelSU"' "$STATE_FILE")
-          KSU_BRANCH=$(jq -r '.ksu_branch // "master"' "$STATE_FILE")
+          KSU_REPO=$(jq -r '.ksu_repo // "RexxSU/KernelSU"' "$STATE_FILE")
+          KSU_BRANCH=$(jq -r '.ksu_branch // "rebase"' "$STATE_FILE")
           OLD_KSU_SHA=$(jq -r '.ksu_last_sha // ""' "$STATE_FILE")
 
           SUSFS_REPO=$(jq -r '.susfs_repo // "https://gitlab.com/simonpunk/susfs4ksu.git"' "$STATE_FILE")

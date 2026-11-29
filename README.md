@@ -23,10 +23,10 @@ Automated GitHub Actions CI/CD pipeline for building and packaging **Sultan Kern
 This repository features a fully automated upstream monitoring system:
 - **🔄 Scheduled Polling**: Automatically polls upstream repositories every **3 hours** (`cron: '0 */3 * * *'`).
 - **🎯 Dual-Upstream Tracking**:
-  - **KernelSU**: Monitors `yapixel/KernelSU:master` for new commits.
+  - **KernelSU**: Monitors `RexxSU/KernelSU:rebase` for new commits.
   - **SuSFS**: Monitors `gitlab.com/simonpunk/susfs4ksu:gki-android14-6.1` for new commits.
 - **🚀 Automated Build Dispatch**: Whenever an upstream update is detected, the workflow automatically updates state and triggers both Google GKI (`build-gki-ksu.yml`) and Sultan (`build-sultan-ksu.yml`) build pipelines concurrently.
-- **🏷️ Dynamic Commit Short Hash**: All release notes record and display the exact upstream commit IDs (e.g. `master (v32595 @ 06d3e0a)` and `SuSFS v2.2.0 (598370f)`).
+- **🏷️ Dynamic Commit Short Hash**: All release notes record and display the exact upstream commit IDs (e.g. `rebase (v32741 @ a874b0e)` and `SuSFS v2.2.0 (598370f)`).
 
 ---
 
@@ -45,16 +45,14 @@ An integrated, zero-dependency cleanup workflow runs daily at **04:00 AM Beijing
 Artifact packages follow the standardized naming format:
 
 ```text
-KSU_<Base>_gs201_<KernelVer>+<KSU_VER>[-staging]-<Hook>[-SUSFS_v<SuSFS_VER>]-<YYMMDD>.zip
+KSU_<Base>_gs201_<KernelVer>+<KSU_VER>-<Hook>[-SUSFS_v<SuSFS_VER>]-<YYMMDD>.zip
 ```
 
 ### Examples:
 - **`KSU_Sultan_gs201_6.1.145+32595-manual-SUSFS_v2.2.0-260827.zip`**
-  *(Sultan: Manual Security Hooks + SuSFS, Stable KSU `master` release)*
+  *(Sultan: Manual Security Hooks + SuSFS, Stable KSU `rebase` release)*
 - **`KSU_GKI_gs201_6.1.162+32595-manual-SUSFS_v2.2.0-260827.zip`**
-  *(GKI: Manual Security Hooks + SuSFS, Stable KSU `master` release)*
-- **`KSU_GKI_gs201_6.1.162+32595-staging-lsm-SUSFS_v2.2.0-260827.zip`**
-  *(GKI: LSM Security Hooks + SuSFS, KSU `staging` pre-release)*
+  *(GKI: Manual Security Hooks + SuSFS, Stable KSU `rebase` release)*
 
 ---
 
@@ -106,6 +104,6 @@ Flashing custom kernels and modifying system partitions involves inherent risks.
 ## 🙏 Credits & Acknowledgements
 
 - **Sultan Kernel**: [kerneltoast (Sultan Alsawaf)](https://github.com/kerneltoast)
-- **KernelSU**: [tiann](https://github.com/tiann/KernelSU) & [yapixel (xxKSU)](https://github.com/yapixel/KernelSU)
+- **KernelSU**: [tiann](https://github.com/tiann/KernelSU) & [RexxSU](https://github.com/RexxSU/KernelSU)
 - **SuSFS**: [simonpunk](https://gitlab.com/simonpunk/susfs4ksu)
 - **AnyKernel3**: [osm0sis](https://github.com/osm0sis/AnyKernel3)

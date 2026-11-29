@@ -8,9 +8,8 @@ on:
         required: true
         type: choice
         options:
-          - "master"
-          - "staging"
-        default: "master"
+          - "rebase"
+        default: "rebase"
       hook_mode:
         description: "Hook Mode to Build"
         required: true
@@ -66,7 +65,7 @@ env:
   SUSFS_REPO_URL: https://gitlab.com/simonpunk/susfs4ksu
   SUSFS_REPO_BRANCH: gki-android14-6.1
   SCRIPTS_REPO: https://github.com/TheSillyOk/sh
-  KSU_REPO: yapixel/KernelSU
+  KSU_REPO: RexxSU/KernelSU
   CLANG_VERSION: 17.0.6
   ARM_TOOLCHAIN_VERSION: 14.2.rel1
   CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -373,10 +372,10 @@ jobs:
       - name: Metadata & Sanitization
         id: meta
         run: |
-          KSU_BRANCH="${{ github.event.inputs.ksu_branch || 'master' }}"
+          KSU_BRANCH="${{ github.event.inputs.ksu_branch || 'rebase' }}"
           K_VER=""
           if command -v bc >/dev/null 2>&1 && [ -x "./sh/get_ksuver.sh" ]; then
-            RAW_K_VER=$(./sh/get_ksuver.sh "yapixel" "KernelSU" "$KSU_BRANCH" 2>/dev/null || true)
+            RAW_K_VER=$(LC_ALL=C ./sh/get_ksuver.sh "RexxSU" "KernelSU" "$KSU_BRANCH" 2>/dev/null || true)
             if [[ "$RAW_K_VER" =~ ^[0-9]+$ ]]; then
               K_VER="$RAW_K_VER"
             fi
@@ -429,7 +428,7 @@ jobs:
       - name: Integrate KernelSU
         run: |
           cd common
-          KSU_BRANCH="${{ github.event.inputs.ksu_branch || 'master' }}"
+          KSU_BRANCH="${{ github.event.inputs.ksu_branch || 'rebase' }}"
           echo "Integrating KernelSU ($KSU_BRANCH)..."
           git clone --depth=1 --branch="$KSU_BRANCH" https://github.com/${{ env.KSU_REPO }}.git KernelSU
           KSU_COMMIT=$(git -C KernelSU rev-parse --short HEAD 2>/dev/null || echo "")
@@ -557,7 +556,6 @@ jobs:
           cp common/out/arch/arm64/boot/Image AK3/Image
 
           DATE=$(date +"%y%m%d")
-          KSU_BRANCH="${{ github.event.inputs.ksu_branch || 'master' }}"
           K_VER="${{ env.KSU_VER || steps.meta.outputs.ksu_ver }}"
           if [ -z "$K_VER" ] || [ "$K_VER" = "unknown" ]; then
             if [ -f "common/KernelSU/kernel/Makefile" ]; then
@@ -567,19 +565,13 @@ jobs:
           KERNEL_VER="${{ steps.meta.outputs.kernel_ver_full }}"
           SUSFS_VER="${{ steps.meta.outputs.susfs_ver }}"
 
-          if [ "$KSU_BRANCH" = "staging" ]; then
-            BRANCH_TAG="-staging"
-          else
-            BRANCH_TAG=""
-          fi
-          
           if [ "${{ matrix.enable_susfs }}" = "true" ]; then
             SUSFS_TAG="-SUSFS_${SUSFS_VER}"
           else
             SUSFS_TAG=""
           fi
 
-          BASE_NAME="KSU_Pantah_${KERNEL_VER}+${K_VER}${BRANCH_TAG}-${{ matrix.hook_mode }}${SUSFS_TAG}-${DATE}"
+          BASE_NAME="KSU_Pantah_${KERNEL_VER}+${K_VER}-${{ matrix.hook_mode }}${SUSFS_TAG}-${DATE}"
           ZIP_NAME="${BASE_NAME}.zip"
 
           echo "Packaging AnyKernel3: $ZIP_NAME"
@@ -679,7 +671,7 @@ jobs:
         run: |
           DATE=$(date +"%Y-%m-%d")
           TIME=$(date -u +"%H:%M:%S UTC")
-          KSU_BRANCH="${{ github.event.inputs.ksu_branch || 'master' }}"
+          KSU_BRANCH="${{ github.event.inputs.ksu_branch || 'rebase' }}"
 
           if [ -n "${KSU_COMMIT}" ]; then
             KSU_DISPLAY="\`${KSU_BRANCH}\` (v\`${KSU_VER:-latest}\` @ \`${KSU_COMMIT}\`)"
@@ -716,20 +708,14 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG_NAME="$(date +"%y%m%d")-gki"
-          PRERELEASE_FLAG=""
-          if [ "${{ github.event.inputs.ksu_branch }}" = "staging" ]; then
-            PRERELEASE_FLAG="--prerelease"
-            TITLE="Pixel 7 GKI Kernel ${KERNEL_VER_FULL} (Staging)"
-          else
-            TITLE="Pixel 7 GKI Kernel ${KERNEL_VER_FULL}"
-          fi
+          TITLE="Pixel 7 GKI Kernel ${KERNEL_VER_FULL}"
 
           echo "🚀 Publishing/Updating release for tag: $TAG_NAME"
           if gh release view "$TAG_NAME" >/dev/null 2>&1; then
             echo "Release $TAG_NAME already exists, updating title/notes and replacing assets..."
-            gh release edit "$TAG_NAME" --title "$TITLE" $PRERELEASE_FLAG --notes-file release_note.md
+            gh release edit "$TAG_NAME" --title "$TITLE" --notes-file release_note.md
             gh release upload "$TAG_NAME" release_files/*.zip --clobber
           else
             echo "Creating new release for tag $TAG_NAME..."
-            gh release create "$TAG_NAME" release_files/*.zip --target "${{ github.sha }}" $PRERELEASE_FLAG --title "$TITLE" --notes-file release_note.md
+            gh release create "$TAG_NAME" release_files/*.zip --target "${{ github.sha }}" --title "$TITLE" --notes-file release_note.md
           fi

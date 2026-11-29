@@ -35,9 +35,8 @@ on:
         required: true
         type: choice
         options:
-          - 'master'
-          - 'staging'
-        default: 'master'
+          - 'rebase'
+        default: 'rebase'
       use_ccache:
         description: 'Enable Ccache'
         required: true
@@ -60,7 +59,7 @@ env:
   SUSFS_REPO_URL: https://gitlab.com/simonpunk/susfs4ksu
   SUSFS_REPO_BRANCH: sultan-shiba-susfs-minimal
   SCRIPTS_REPO: https://github.com/TheSillyOk/sh
-  KSU_REPO: yapixel/KernelSU
+  KSU_REPO: RexxSU/KernelSU
   ARM_TOOLCHAIN_VERSION: "14.2.rel1"
   CCACHE_DIR: "${{ github.workspace }}/.ccache"
   CCACHE_COMPILERCHECK: "content"
@@ -111,10 +110,10 @@ jobs:
           path: |
             ${{ github.workspace }}/.ccache
             ${{ github.workspace }}/arm-gnu-toolchain-${{ env.ARM_TOOLCHAIN_VERSION }}-x86_64-aarch64-none-linux-gnu
-          key: toolchain-${{ runner.os }}-arm-gnu-${{ env.ARM_TOOLCHAIN_VERSION }}-${{ github.event.inputs.ksu_branch || 'master' }}-${{ github.event.inputs.hook_mode }}-${{ github.event.inputs.enable_susfs }}-${{ github.run_id }}
+          key: toolchain-${{ runner.os }}-arm-gnu-${{ env.ARM_TOOLCHAIN_VERSION }}-${{ github.event.inputs.ksu_branch || 'rebase' }}-${{ github.event.inputs.hook_mode }}-${{ github.event.inputs.enable_susfs }}-${{ github.run_id }}
           restore-keys: |
-            toolchain-${{ runner.os }}-arm-gnu-${{ env.ARM_TOOLCHAIN_VERSION }}-${{ github.event.inputs.ksu_branch || 'master' }}-${{ github.event.inputs.hook_mode }}-${{ github.event.inputs.enable_susfs }}-
-            toolchain-${{ runner.os }}-arm-gnu-${{ env.ARM_TOOLCHAIN_VERSION }}-${{ github.event.inputs.ksu_branch || 'master' }}-${{ github.event.inputs.hook_mode }}-
+            toolchain-${{ runner.os }}-arm-gnu-${{ env.ARM_TOOLCHAIN_VERSION }}-${{ github.event.inputs.ksu_branch || 'rebase' }}-${{ github.event.inputs.hook_mode }}-${{ github.event.inputs.enable_susfs }}-
+            toolchain-${{ runner.os }}-arm-gnu-${{ env.ARM_TOOLCHAIN_VERSION }}-${{ github.event.inputs.ksu_branch || 'rebase' }}-${{ github.event.inputs.hook_mode }}-
             toolchain-${{ runner.os }}-arm-gnu-${{ env.ARM_TOOLCHAIN_VERSION }}-${{ github.event.inputs.hook_mode }}-
             toolchain-${{ runner.os }}-arm-gnu-${{ env.ARM_TOOLCHAIN_VERSION }}-
 
@@ -193,10 +192,10 @@ jobs:
             S_TAG="${{ env.SULTAN_TAG }}"
           fi
           
-          KSU_BRANCH="${{ github.event.inputs.ksu_branch || 'master' }}"
+          KSU_BRANCH="${{ github.event.inputs.ksu_branch || 'rebase' }}"
           K_VER=""
           if command -v bc >/dev/null 2>&1 && [ -x "./sh/get_ksuver.sh" ]; then
-            RAW_K_VER=$(./sh/get_ksuver.sh "yapixel" "KernelSU" "$KSU_BRANCH" 2>/dev/null || true)
+            RAW_K_VER=$(LC_ALL=C ./sh/get_ksuver.sh "RexxSU" "KernelSU" "$KSU_BRANCH" 2>/dev/null || true)
             if [[ "$RAW_K_VER" =~ ^[0-9]+$ ]]; then
               K_VER="$RAW_K_VER"
             fi
@@ -230,7 +229,7 @@ jobs:
         working-directory: sultan
         run: |
           set -e
-          KSU_BRANCH="${{ github.event.inputs.ksu_branch || 'master' }}"
+          KSU_BRANCH="${{ github.event.inputs.ksu_branch || 'rebase' }}"
           echo "📥 Setting up KernelSU ($KSU_BRANCH)..."
           git clone --depth=1 --single-branch --no-tags --branch="$KSU_BRANCH" "https://github.com/${{ env.KSU_REPO }}" KernelSU
           ln -sf ../KernelSU/kernel drivers/kernelsu
@@ -428,7 +427,7 @@ jobs:
           path: |
             ${{ github.workspace }}/.ccache
             ${{ github.workspace }}/arm-gnu-toolchain-${{ env.ARM_TOOLCHAIN_VERSION }}-x86_64-aarch64-none-linux-gnu
-          key: toolchain-${{ runner.os }}-arm-gnu-${{ env.ARM_TOOLCHAIN_VERSION }}-${{ github.event.inputs.ksu_branch || 'master' }}-${{ github.event.inputs.hook_mode }}-${{ github.event.inputs.enable_susfs }}-${{ github.run_id }}
+          key: toolchain-${{ runner.os }}-arm-gnu-${{ env.ARM_TOOLCHAIN_VERSION }}-${{ github.event.inputs.ksu_branch || 'rebase' }}-${{ github.event.inputs.hook_mode }}-${{ github.event.inputs.enable_susfs }}-${{ github.run_id }}
 
       - name: Benchmark Summary
         if: always()
