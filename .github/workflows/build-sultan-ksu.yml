@@ -510,6 +510,7 @@ jobs:
           fi
           
           sed -i 's/ -Werror//g' tools/lib/bpf/Makefile
+          sed -i -E 's/(__BTF_(ID_LIST|SET_START|SET8_START)\(name, )local\)/\1globl)/g' include/linux/btf_ids.h
           echo "🔨 Compiling kernel with CC: $CC"
           make O=out CROSS_COMPILE="$CROSS_COMPILE" CC="$CC" -j"$(nproc --all)" || { echo "❌ Kernel build failed"; exit 1; }
           
@@ -1027,6 +1028,7 @@ jobs:
           fi
           
           sed -i 's/ -Werror//g' tools/lib/bpf/Makefile
+          sed -i -E 's/(__BTF_(ID_LIST|SET_START|SET8_START)\(name, )local\)/\1globl)/g' include/linux/btf_ids.h
           echo "🔨 Compiling kernel with CC: $CC"
           make O=out CROSS_COMPILE="$CROSS_COMPILE" CC="$CC" -j"$(nproc --all)" || { echo "❌ Kernel build failed"; exit 1; }
           
