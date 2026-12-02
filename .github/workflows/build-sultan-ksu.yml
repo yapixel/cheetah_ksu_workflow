@@ -121,7 +121,7 @@ jobs:
 
       - name: Set up build environment and ccache
         run: |
-          sudo apt-get install -y --no-install-recommends ccache aria2 libdw-dev bc 2>/dev/null || (sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ccache aria2 libdw-dev bc)
+          sudo apt-get install -y --no-install-recommends ccache aria2 libdw-dev libelf-dev pahole bc 2>/dev/null || (sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ccache aria2 libdw-dev libelf-dev pahole bc)
           if [ "${{ github.event.inputs.use_ccache }}" != "false" ]; then
             mkdir -p ${{ github.workspace }}/.ccache
             mkdir -p /dev/shm/ccache-temp
@@ -482,8 +482,16 @@ jobs:
           CROSS_COMPILE: ${{ env.TOOLCHAIN_PATH }}
           CC: ${{ env.TOOLCHAIN_PATH }}gcc
         run: |
+          set -e
           echo "🔧 Finalizing defconfig..."
+          sed -i '/^CONFIG_DEBUG_INFO_/d;/^# CONFIG_DEBUG_INFO_/d;/^# CONFIG_DEBUG_KERNEL /d' out/.config
+          cat >> out/.config <<-'EOF'
+          CONFIG_DEBUG_KERNEL=y
+          CONFIG_DEBUG_INFO_DWARF4=y
+          CONFIG_DEBUG_INFO_BTF=y
+          EOF
           make O=out CROSS_COMPILE="$CROSS_COMPILE" CC="$CC" olddefconfig 2>&1 | grep -v "warning: override" || true
+          grep -qx "CONFIG_DEBUG_INFO_BTF=y" out/.config || { echo "❌ ERROR: CONFIG_DEBUG_INFO_BTF=y was dropped by olddefconfig"; exit 1; }
 
       - name: Build Kernel (Production)
         working-directory: sultan
@@ -514,6 +522,8 @@ jobs:
           
           echo "✅ Kernel build successful - Image.lz4 ready"
           ls -lh out/arch/arm64/boot/Image.lz4
+          "${CROSS_COMPILE}readelf" -S out/vmlinux | grep -q ' \.BTF ' || { echo "❌ ERROR: .BTF section missing from out/vmlinux"; exit 1; }
+          echo "✅ Verified .BTF section in out/vmlinux"
 
       - name: Ccache Performance Stats
         if: github.event.inputs.use_ccache != 'false'
@@ -651,7 +661,7 @@ jobs:
 
       - name: Set up build environment and ccache
         run: |
-          sudo apt-get install -y --no-install-recommends ccache aria2 libdw-dev bc 2>/dev/null || (sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ccache aria2 libdw-dev bc)
+          sudo apt-get install -y --no-install-recommends ccache aria2 libdw-dev libelf-dev pahole bc 2>/dev/null || (sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ccache aria2 libdw-dev libelf-dev pahole bc)
           if [ "${{ github.event.inputs.use_ccache }}" != "false" ]; then
             mkdir -p ${{ github.workspace }}/.ccache
             mkdir -p /dev/shm/ccache-temp
@@ -988,8 +998,16 @@ jobs:
           CROSS_COMPILE: ${{ env.TOOLCHAIN_PATH }}
           CC: ${{ env.TOOLCHAIN_PATH }}gcc
         run: |
+          set -e
           echo "🔧 Finalizing defconfig..."
+          sed -i '/^CONFIG_DEBUG_INFO_/d;/^# CONFIG_DEBUG_INFO_/d;/^# CONFIG_DEBUG_KERNEL /d' out/.config
+          cat >> out/.config <<-'EOF'
+          CONFIG_DEBUG_KERNEL=y
+          CONFIG_DEBUG_INFO_DWARF4=y
+          CONFIG_DEBUG_INFO_BTF=y
+          EOF
           make O=out CROSS_COMPILE="$CROSS_COMPILE" CC="$CC" olddefconfig 2>&1 | grep -v "warning: override" || true
+          grep -qx "CONFIG_DEBUG_INFO_BTF=y" out/.config || { echo "❌ ERROR: CONFIG_DEBUG_INFO_BTF=y was dropped by olddefconfig"; exit 1; }
 
       - name: Build Kernel (Production)
         working-directory: sultan
@@ -1020,6 +1038,8 @@ jobs:
           
           echo "✅ Kernel build successful - Image.lz4 ready"
           ls -lh out/arch/arm64/boot/Image.lz4
+          "${CROSS_COMPILE}readelf" -S out/vmlinux | grep -q ' \.BTF ' || { echo "❌ ERROR: .BTF section missing from out/vmlinux"; exit 1; }
+          echo "✅ Verified .BTF section in out/vmlinux"
 
       - name: Ccache Performance Stats
         if: github.event.inputs.use_ccache != 'false'
