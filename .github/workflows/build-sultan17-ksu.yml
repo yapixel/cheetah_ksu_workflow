@@ -545,6 +545,7 @@ jobs:
             CC="${{ env.TOOLCHAIN_PATH }}gcc"
           fi
 
+          sed -i 's/ -Werror//g' tools/lib/bpf/Makefile
           echo "🔨 Compiling kernel for ${{ matrix.target }} with CC: $CC"
           make O=out CROSS_COMPILE="$CROSS_COMPILE" CC="$CC" -j"$(nproc --all)" || { echo "❌ Kernel build failed"; exit 1; }
 
