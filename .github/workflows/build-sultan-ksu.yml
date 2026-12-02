@@ -85,7 +85,7 @@ env:
 jobs:
   matrix_prep:
     name: Prepare Environment
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       susfs_matrix: ${{ steps.set-matrix.outputs.susfs_matrix }}
     steps:
@@ -102,7 +102,7 @@ jobs:
     name: Manual Hook (SUSFS=${{ matrix.enable_susfs }})
     if: github.event.inputs.hook_mode == 'all' || github.event.inputs.hook_mode == 'manual'
     needs: matrix_prep
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -643,7 +643,7 @@ jobs:
     name: LSM Hook (SUSFS=${{ matrix.enable_susfs }})
     if: github.event.inputs.hook_mode == 'all' || github.event.inputs.hook_mode == 'lsm' || github.event.inputs.hook_mode == '' || github.event_name != 'workflow_dispatch'
     needs: matrix_prep
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -1160,7 +1160,7 @@ jobs:
     name: Publish Release
     if: always() && github.event.inputs.create_release != 'false' && (needs.build_manual.result == 'success' || needs.build_lsm.result == 'success')
     needs: [matrix_prep, build_manual, build_lsm]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:

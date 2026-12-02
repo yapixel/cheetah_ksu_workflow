@@ -88,7 +88,7 @@ env:
 jobs:
   matrix_prep:
     name: Prepare Matrix
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       target_matrix: ${{ steps.set-matrix.outputs.target_matrix }}
       hook_matrix: ${{ steps.set-matrix.outputs.hook_matrix }}
@@ -120,7 +120,7 @@ jobs:
   build:
     name: ${{ matrix.target }} • ${{ matrix.hook_mode == 'lsm' && 'LSM' || 'Manual' }} (SUSFS=${{ matrix.enable_susfs }})
     needs: matrix_prep
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -681,7 +681,7 @@ jobs:
     name: Publish Release
     if: always() && github.event.inputs.create_release != 'false' && needs.build.result == 'success'
     needs: [matrix_prep, build]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
