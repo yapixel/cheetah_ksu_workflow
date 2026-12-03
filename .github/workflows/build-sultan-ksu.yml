@@ -420,6 +420,10 @@ jobs:
             BPF_PATCHES+=("$BPF_PATCH_DIR/0002-HONKDIAG-trace-bpf_arch_text_poke-faults.patch")
           fi
           for patch in "${BPF_PATCHES[@]}"; do
+            if patch -p1 -R -f -s --dry-run < "$patch" >/dev/null 2>&1; then
+              echo "ℹ️ Already in source: $(basename "$patch")"
+              continue
+            fi
             patch -p1 --forward < "$patch" || { echo "❌ ERROR: Failed to apply BPF patch: $patch"; exit 1; }
             echo "✅ Applied: $(basename "$patch")"
           done
@@ -988,6 +992,10 @@ jobs:
             BPF_PATCHES+=("$BPF_PATCH_DIR/0002-HONKDIAG-trace-bpf_arch_text_poke-faults.patch")
           fi
           for patch in "${BPF_PATCHES[@]}"; do
+            if patch -p1 -R -f -s --dry-run < "$patch" >/dev/null 2>&1; then
+              echo "ℹ️ Already in source: $(basename "$patch")"
+              continue
+            fi
             patch -p1 --forward < "$patch" || { echo "❌ ERROR: Failed to apply BPF patch: $patch"; exit 1; }
             echo "✅ Applied: $(basename "$patch")"
           done
