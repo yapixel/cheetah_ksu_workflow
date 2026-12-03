@@ -1,0 +1,17 @@
+--- a/kernel/bpf/trampoline.c
++++ b/kernel/bpf/trampoline.c
+@@ -563,9 +563,11 @@
+ 		/* Cannot attach extension if fentry/fexit are in use. */
+ 		if (cnt)
+ 			return -EBUSY;
+-		tr->extension_prog = link->link.prog;
+-		return bpf_arch_text_poke(tr->func.addr, BPF_MOD_JUMP, NULL,
+-					  link->link.prog->bpf_func);
++		err = bpf_arch_text_poke(tr->func.addr, BPF_MOD_JUMP, NULL,
++					 link->link.prog->bpf_func);
++		if (!err)
++			tr->extension_prog = link->link.prog;
++		return err;
+ 	}
+ 	if (cnt >= BPF_MAX_TRAMP_LINKS)
+ 		return -E2BIG;

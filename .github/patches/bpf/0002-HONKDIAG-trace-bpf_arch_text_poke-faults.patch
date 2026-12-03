@@ -1,0 +1,144 @@
+diff -ruN a/arch/arm64/kernel/patching.c b/arch/arm64/kernel/patching.c
+--- a/arch/arm64/kernel/patching.c	2026-12-03 10:58:25.312510832 +0900
++++ b/arch/arm64/kernel/patching.c	2026-12-03 10:58:40.260560553 +0900
+@@ -15,6 +15,16 @@
+ 
+ static DEFINE_RAW_SPINLOCK(patch_lock);
+ 
++extern int honk_text_diag; /* HONKDIAG */
++
++/* HONKDIAG: stage-1 write translation of addr; PAR_EL1.F (bit 0) set means stage 1 refuses it. */
++static u64 honk_at_s1e1w(void *addr)
++{
++	asm volatile("at s1e1w, %0" :: "r" (addr));
++	isb();
++	return read_sysreg_par();
++}
++
+ static bool is_exit_text(unsigned long addr)
+ {
+ 	/* discarded with init text/data */
+@@ -75,7 +85,16 @@
+ 	raw_spin_lock_irqsave(&patch_lock, flags);
+ 	waddr = patch_map(dst, FIX_TEXT_POKE0);
+ 
++	if (READ_ONCE(honk_text_diag)) {
++		bool image = is_image_text((uintptr_t)dst);
++		phys_addr_t phys = image ? __pa_symbol(dst) : page_to_phys(vmalloc_to_page(dst));
++
++		pr_err("HONKDIAG write dst=%px waddr=%px image=%d phys=%pa par_waddr=%016llx par_dst=%016llx\n",
++		       dst, waddr, image, &phys, honk_at_s1e1w(waddr), honk_at_s1e1w(dst));
++	}
+ 	ret = copy_to_kernel_nofault(waddr, src, size);
++	if (READ_ONCE(honk_text_diag))
++		pr_err("HONKDIAG write ret=%d\n", ret);
+ 
+ 	patch_unmap(FIX_TEXT_POKE0);
+ 	raw_spin_unlock_irqrestore(&patch_lock, flags);
+diff -ruN a/arch/arm64/mm/fault.c b/arch/arm64/mm/fault.c
+--- a/arch/arm64/mm/fault.c	2026-12-03 10:58:25.312510832 +0900
++++ b/arch/arm64/mm/fault.c	2026-12-03 10:58:25.332510899 +0900
+@@ -376,11 +376,18 @@
+ 	return (esr & ESR_ELx_FSC_TYPE) == ESR_ELx_FSC_FAULT;
+ }
+ 
++extern int honk_text_diag; /* HONKDIAG */
++
+ static void __do_kernel_fault(unsigned long addr, unsigned long esr,
+ 			      struct pt_regs *regs)
+ {
+ 	const char *msg;
+ 
++	if (READ_ONCE(honk_text_diag))
++		pr_err("HONKDIAG fault far=%016lx esr=%016lx ec=%#lx s1ptw=%lu wnr=%lu fsc=%#lx pkvm_s2=%d pc=%pS\n",
++		       addr, esr, ESR_ELx_EC(esr), (esr >> 7) & 1, (esr >> 6) & 1,
++		       esr & ESR_ELx_FSC, is_pkvm_stage2_abort(esr), (void *)regs->pc);
++
+ 	/*
+ 	 * Are we prepared to handle this kernel fault?
+ 	 * We are almost certainly not prepared to handle instruction faults.
+diff -ruN a/arch/arm64/net/bpf_jit_comp.c b/arch/arm64/net/bpf_jit_comp.c
+--- a/arch/arm64/net/bpf_jit_comp.c	2026-12-03 10:58:25.308510819 +0900
++++ b/arch/arm64/net/bpf_jit_comp.c	2026-12-03 10:58:25.328510886 +0900
+@@ -2178,6 +2178,11 @@
+  * The dummy_tramp is used to prevent another CPU from jumping to unknown
+  * locations during the patching process, making the patching process easier.
+  */
++/* HONKDIAG: nonzero while bpf_arch_text_poke runs; fault.c reports kernel faults then. */
++int honk_text_diag;
++
++#define HONKDIAG(fmt, ...) pr_err("HONKDIAG poke " fmt "\n", ##__VA_ARGS__)
++
+ int bpf_arch_text_poke(void *ip, enum bpf_text_poke_type poke_type,
+ 		       void *old_addr, void *new_addr)
+ {
+@@ -2204,6 +2209,8 @@
+ 	image = ip - offset;
+ 	/* zero offset means we're poking bpf prog entry */
+ 	poking_bpf_entry = (offset == 0UL);
++	HONKDIAG("enter ip=%px sym=%s off=%lu size=%lu type=%d old=%px new=%px",
++		 ip, namebuf, offset, size, poke_type, old_addr, new_addr);
+ 
+ 	/* bpf prog entry, find plt and the real patchsite */
+ 	if (poking_bpf_entry) {
+@@ -2228,11 +2235,18 @@
+ 	else
+ 		branch_type = AARCH64_INSN_BRANCH_NOLINK;
+ 
+-	if (gen_branch_or_nop(branch_type, ip, old_addr, plt, &old_insn) < 0)
++	if (gen_branch_or_nop(branch_type, ip, old_addr, plt, &old_insn) < 0) {
++		HONKDIAG("FAIL gen old ip=%px old=%px", ip, old_addr);
+ 		return -EFAULT;
++	}
+ 
+-	if (gen_branch_or_nop(branch_type, ip, new_addr, plt, &new_insn) < 0)
++	if (gen_branch_or_nop(branch_type, ip, new_addr, plt, &new_insn) < 0) {
++		HONKDIAG("FAIL gen new ip=%px new=%px long=%d", ip, new_addr,
++			 is_long_jump(ip, new_addr));
+ 		return -EFAULT;
++	}
++	HONKDIAG("patchsite ip=%px entry=%d plt=%px old_insn=%08x new_insn=%08x long_new=%d",
++		 ip, poking_bpf_entry, plt, old_insn, new_insn, is_long_jump(ip, new_addr));
+ 
+ 	if (is_long_jump(ip, new_addr))
+ 		plt_target = (u64)new_addr;
+@@ -2248,8 +2262,10 @@
+ 		/* non-zero plt_target indicates we're patching a bpf prog,
+ 		 * which is read only.
+ 		 */
+-		if (set_memory_rw(PAGE_MASK & ((uintptr_t)&plt->target), 1))
++		if (set_memory_rw(PAGE_MASK & ((uintptr_t)&plt->target), 1)) {
++			HONKDIAG("FAIL set_memory_rw plt=%px", &plt->target);
+ 			return -EFAULT;
++		}
+ 		WRITE_ONCE(plt->target, plt_target);
+ 		set_memory_ro(PAGE_MASK & ((uintptr_t)&plt->target), 1);
+ 		/* since plt target points to either the new trampoline
+@@ -2267,12 +2283,15 @@
+ 		return 0;
+ 
+ 	mutex_lock(&text_mutex);
++	WRITE_ONCE(honk_text_diag, 1);
+ 	if (aarch64_insn_read(ip, &replaced)) {
++		HONKDIAG("FAIL read ip=%px", ip);
+ 		ret = -EFAULT;
+ 		goto out;
+ 	}
+ 
+ 	if (replaced != old_insn) {
++		HONKDIAG("FAIL compare ip=%px replaced=%08x expected=%08x", ip, replaced, old_insn);
+ 		ret = -EFAULT;
+ 		goto out;
+ 	}
+@@ -2293,7 +2312,11 @@
+ 	 *    the sync version here, see bpf_tramp_image_put() for details.
+ 	 */
+ 	ret = aarch64_insn_patch_text_nosync(ip, new_insn);
++	if (ret)
++		HONKDIAG("FAIL write ip=%px ret=%d", ip, ret);
+ out:
++	WRITE_ONCE(honk_text_diag, 0);
++	HONKDIAG("exit ip=%px ret=%d", ip, ret);
+ 	mutex_unlock(&text_mutex);
+ 
+ 	return ret;

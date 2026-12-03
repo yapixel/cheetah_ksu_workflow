@@ -58,6 +58,16 @@ on:
         required: false
         type: boolean
         default: true
+      bpf_diag:
+        description: 'Apply HONKDIAG bpf_arch_text_poke diagnostics (dmesg)'
+        required: false
+        type: boolean
+        default: false
+      disable_lto:
+        description: 'Disable GCC LTO (A/B against LTO miscompiles)'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -397,6 +407,20 @@ jobs:
             echo "⚠️ BBRv3 patch file not found at $BBR3_PATCH, skipping"
           fi
 
+      - name: Apply BPF Patches
+        working-directory: sultan
+        run: |
+          set -e
+          BPF_PATCH_DIR="${{ github.workspace }}/.github/patches/bpf"
+          BPF_PATCHES=("$BPF_PATCH_DIR/0001-bpf-trampoline-keep-extension-slot-free-on-poke-failure.patch")
+          if [ "${{ github.event.inputs.bpf_diag }}" = "true" ]; then
+            BPF_PATCHES+=("$BPF_PATCH_DIR/0002-HONKDIAG-trace-bpf_arch_text_poke-faults.patch")
+          fi
+          for patch in "${BPF_PATCHES[@]}"; do
+            patch -p1 --forward < "$patch" || { echo "❌ ERROR: Failed to apply BPF patch: $patch"; exit 1; }
+            echo "✅ Applied: $(basename "$patch")"
+          done
+
       - name: Apply Manual Hook Patches
         working-directory: sultan
         run: |
@@ -490,8 +514,16 @@ jobs:
           CONFIG_DEBUG_INFO_DWARF4=y
           CONFIG_DEBUG_INFO_BTF=y
           EOF
+          if [ "${{ github.event.inputs.disable_lto }}" = "true" ]; then
+            echo "⚡ Disabling GCC LTO..."
+            scripts/config --file out/.config -d LTO_GCC
+          fi
           make O=out CROSS_COMPILE="$CROSS_COMPILE" CC="$CC" olddefconfig 2>&1 | grep -v "warning: override" || true
           grep -qx "CONFIG_DEBUG_INFO_BTF=y" out/.config || { echo "❌ ERROR: CONFIG_DEBUG_INFO_BTF=y was dropped by olddefconfig"; exit 1; }
+          if [ "${{ github.event.inputs.disable_lto }}" = "true" ] && grep -qx "CONFIG_LTO_GCC=y" out/.config; then
+            echo "❌ ERROR: CONFIG_LTO_GCC=y survived disable_lto"; exit 1
+          fi
+          grep -E "^CONFIG_LTO_(GCC|NONE)=" out/.config || true
 
       - name: Build Kernel (Production)
         working-directory: sultan
@@ -940,6 +972,20 @@ jobs:
             echo "⚠️ BBRv3 patch file not found at $BBR3_PATCH, skipping"
           fi
 
+      - name: Apply BPF Patches
+        working-directory: sultan
+        run: |
+          set -e
+          BPF_PATCH_DIR="${{ github.workspace }}/.github/patches/bpf"
+          BPF_PATCHES=("$BPF_PATCH_DIR/0001-bpf-trampoline-keep-extension-slot-free-on-poke-failure.patch")
+          if [ "${{ github.event.inputs.bpf_diag }}" = "true" ]; then
+            BPF_PATCHES+=("$BPF_PATCH_DIR/0002-HONKDIAG-trace-bpf_arch_text_poke-faults.patch")
+          fi
+          for patch in "${BPF_PATCHES[@]}"; do
+            patch -p1 --forward < "$patch" || { echo "❌ ERROR: Failed to apply BPF patch: $patch"; exit 1; }
+            echo "✅ Applied: $(basename "$patch")"
+          done
+
       - name: Apply SuSFS Patches
         if: matrix.enable_susfs == 'true'
         working-directory: sultan
@@ -1009,8 +1055,16 @@ jobs:
           CONFIG_DEBUG_INFO_DWARF4=y
           CONFIG_DEBUG_INFO_BTF=y
           EOF
+          if [ "${{ github.event.inputs.disable_lto }}" = "true" ]; then
+            echo "⚡ Disabling GCC LTO..."
+            scripts/config --file out/.config -d LTO_GCC
+          fi
           make O=out CROSS_COMPILE="$CROSS_COMPILE" CC="$CC" olddefconfig 2>&1 | grep -v "warning: override" || true
           grep -qx "CONFIG_DEBUG_INFO_BTF=y" out/.config || { echo "❌ ERROR: CONFIG_DEBUG_INFO_BTF=y was dropped by olddefconfig"; exit 1; }
+          if [ "${{ github.event.inputs.disable_lto }}" = "true" ] && grep -qx "CONFIG_LTO_GCC=y" out/.config; then
+            echo "❌ ERROR: CONFIG_LTO_GCC=y survived disable_lto"; exit 1
+          fi
+          grep -E "^CONFIG_LTO_(GCC|NONE)=" out/.config || true
 
       - name: Build Kernel (Production)
         working-directory: sultan
