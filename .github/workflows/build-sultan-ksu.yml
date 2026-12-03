@@ -412,7 +412,10 @@ jobs:
         run: |
           set -e
           BPF_PATCH_DIR="${{ github.workspace }}/.github/patches/bpf"
-          BPF_PATCHES=("$BPF_PATCH_DIR/0001-bpf-trampoline-keep-extension-slot-free-on-poke-failure.patch")
+          BPF_PATCHES=(
+            "$BPF_PATCH_DIR/0001-bpf-trampoline-keep-extension-slot-free-on-poke-failure.patch"
+            "$BPF_PATCH_DIR/0003-arm64-patching-fixmap-vmalloc-text-without-STRICT_MODULE_RWX.patch"
+          )
           if [ "${{ github.event.inputs.bpf_diag }}" = "true" ]; then
             BPF_PATCHES+=("$BPF_PATCH_DIR/0002-HONKDIAG-trace-bpf_arch_text_poke-faults.patch")
           fi
@@ -977,7 +980,10 @@ jobs:
         run: |
           set -e
           BPF_PATCH_DIR="${{ github.workspace }}/.github/patches/bpf"
-          BPF_PATCHES=("$BPF_PATCH_DIR/0001-bpf-trampoline-keep-extension-slot-free-on-poke-failure.patch")
+          BPF_PATCHES=(
+            "$BPF_PATCH_DIR/0001-bpf-trampoline-keep-extension-slot-free-on-poke-failure.patch"
+            "$BPF_PATCH_DIR/0003-arm64-patching-fixmap-vmalloc-text-without-STRICT_MODULE_RWX.patch"
+          )
           if [ "${{ github.event.inputs.bpf_diag }}" = "true" ]; then
             BPF_PATCHES+=("$BPF_PATCH_DIR/0002-HONKDIAG-trace-bpf_arch_text_poke-faults.patch")
           fi

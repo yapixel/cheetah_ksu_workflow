@@ -1,0 +1,17 @@
+diff -ruN a/arch/arm64/kernel/patching.c b/arch/arm64/kernel/patching.c
+--- a/arch/arm64/kernel/patching.c	2026-12-03 11:25:07.234030593 +0900
++++ b/arch/arm64/kernel/patching.c	2026-12-03 11:25:07.246030635 +0900
+@@ -36,7 +36,12 @@
+ 
+ 	if (image)
+ 		page = phys_to_page(__pa_symbol(addr));
+-	else if (IS_ENABLED(CONFIG_STRICT_MODULE_RWX))
++	/*
++	 * BPF JIT and trampoline text is vmalloc'ed and mapped read-only even when
++	 * CONFIG_MODULES (and so STRICT_MODULE_RWX) is off, as with INTEGRATE_MODULES;
++	 * writing it in place faults. Upstream b1480ed230ac keys this on EXECMEM.
++	 */
++	else if (IS_ENABLED(CONFIG_STRICT_MODULE_RWX) || is_vmalloc_or_module_addr(addr))
+ 		page = vmalloc_to_page(addr);
+ 	else
+ 		return addr;
