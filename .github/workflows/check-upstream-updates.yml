@@ -124,10 +124,13 @@ jobs:
             gh workflow run build-sultan-ksu.yml --ref "${{ github.ref_name }}"
             TRIGGERED="build-sultan-ksu.yml"
           fi
+          # GKI/Google and Sultan17 lines are paused (2026-12-17): only
+          # Sultan is auto-dispatched. Upstream state tracking above still
+          # advances for all sources so re-enabling a line later neither
+          # re-triggers on stale SHAs nor misses updates. Manual dispatch
+          # of build-gki-ksu.yml / build-sultan17-ksu.yml remains available.
           if [ "${{ steps.check_upstream.outputs.trigger_build }}" = "true" ]; then
-            echo "🚀 Triggering Build Google KSU..."
-            gh workflow run build-gki-ksu.yml --ref "${{ github.ref_name }}"
-            TRIGGERED="${TRIGGERED} & build-gki-ksu.yml"
+            echo "⏸️ GKI/Google line paused: skipping auto-dispatch (state still tracked)."
           fi
 
           echo "### 🚀 Upstream Update Detected & CI Triggered" >> $GITHUB_STEP_SUMMARY

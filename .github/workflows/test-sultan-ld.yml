@@ -69,7 +69,7 @@ env:
 jobs:
   test_build:
     name: Test Sultan Build (${{ github.event.inputs.lto_mode }}, BTF=${{ !github.event.inputs.disable_btf }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v6

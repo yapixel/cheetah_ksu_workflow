@@ -85,7 +85,7 @@ jobs:
   # =========================================================================
   prepare_source:
     name: Prepare Pantah Source
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       hook_matrix: ${{ steps.matrix_calc.outputs.hook_matrix }}
       susfs_matrix: ${{ steps.matrix_calc.outputs.susfs_matrix }}
@@ -227,7 +227,7 @@ jobs:
   build:
     name: ${{ matrix.hook_mode == 'manual' && 'Manual' || 'LSM' }} Hook (SUSFS=${{ matrix.enable_susfs }})
     needs: prepare_source
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -315,6 +315,12 @@ jobs:
             echo "$CCACHE_BIN" >> "$GITHUB_PATH"
             echo "CCACHE_BIN_DIR=$CCACHE_BIN" >> "$GITHUB_ENV"
           fi
+
+      - name: Verify ld.lld (toolchain smoke check)
+        run: |
+          export PATH="${CLANG_PATH}:${PATH}"
+          clang --version | head -n1
+          ld.lld --version
 
       - name: Restore Clean Kernel Source from Cache
         uses: ./.github/actions/restore-cache-retry
