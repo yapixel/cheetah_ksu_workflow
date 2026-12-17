@@ -660,6 +660,8 @@ jobs:
     needs: build
     if: ${{ github.event.inputs.create_release != 'false' }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
@@ -712,26 +714,29 @@ jobs:
             SUSFS_DISPLAY="\`v2.2.0\` (GKI android14-6.1)"
           fi
 
-          {
-            echo "## 📱 Pixel 7 GKI Kernel"
-            echo ""
-            echo "### 🚀 Build Info"
-            echo "| Item | Details |"
-            echo "| :--- | :--- |"
-            echo "| **Device** | Google Pixel 7 Series (\`gs201\` / Pantah) |"
-            echo "| **Kernel Base** | \`Linux ${KERNEL_VER_FULL} (Pantah 15260412)\` |"
-            echo "| **KernelSU** | $KSU_DISPLAY |"
-            echo "| **SuSFS** | $SUSFS_DISPLAY |"
-            echo "| **Compiler** | \`${TOOLCHAIN_DISPLAY:-Clang 17.0.6 + GCC 14.2}\` |"
-            echo "| **Build Date** | \`${DATE} ${TIME}\` |"
-          } > release_note.md
+          # Unified release page template (title/body) shared by all
+          # three kernel lines; see .github/scripts/release_notes.sh.
+          TITLE_PREFIX="Pixel 7 · GKI ${KERNEL_VER_FULL:-${KERNEL_VER:-6.1}}" \
+          RELEASE_DATE="$DATE" \
+          TAG="$(date +"%y%m%d")-gki" \
+          DEVICE_ROW="Google Pixel 7 Series (\`gs201\` / Pantah)" \
+          KERNEL_BASE="\`Linux ${KERNEL_VER_FULL} (Pantah 15260412)\`" \
+          KSU_DISPLAY="$KSU_DISPLAY" \
+          SUSFS_DISPLAY="$SUSFS_DISPLAY" \
+          TOOLCHAIN_DISPLAY="${TOOLCHAIN_DISPLAY:-Clang 17.0.6 + GCC 14.2}" \
+          BUILD_TIME="${DATE} ${TIME}" \
+          RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+          ZIP_DIR="release_files" \
+          TITLE_OUT="release_title.txt" \
+          BODY_OUT="release_note.md" \
+            bash .github/scripts/release_notes.sh
 
       - name: Publish or Update GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG_NAME="$(date +"%y%m%d")-gki"
-          TITLE="Pixel 7 GKI Kernel ${KERNEL_VER_FULL}"
+          TITLE="$(cat release_title.txt)"
 
           echo "🚀 Publishing/Updating release for tag: $TAG_NAME"
           if gh release view "$TAG_NAME" >/dev/null 2>&1; then
