@@ -15,19 +15,19 @@ on:
         required: true
         type: choice
         options:
-          - "lsm"
-          - "manual"
           - "all"
-        default: "lsm"
+          - "manual"
+          - "lsm"
+        default: "all"
       enable_susfs:
         description: "SuSFS Integration"
         required: true
         type: choice
         options:
+          - "all"
           - "true"
           - "false"
-          - "all"
-        default: "true"
+        default: "all"
       use_ccache:
         description: "Enable Ccache Acceleration"
         required: true
@@ -93,8 +93,8 @@ jobs:
       - name: Calculate Dynamic Matrix
         id: matrix_calc
         run: |
-          HOOK_INPUT="${{ github.event.inputs.hook_mode || 'lsm' }}"
-          SUSFS_INPUT="${{ github.event.inputs.enable_susfs || 'true' }}"
+          HOOK_INPUT="${{ github.event.inputs.hook_mode || 'all' }}"
+          SUSFS_INPUT="${{ github.event.inputs.enable_susfs || 'all' }}"
 
           if [ "$HOOK_INPUT" = "all" ]; then
             echo 'hook_matrix=["lsm", "manual"]' >> "$GITHUB_OUTPUT"

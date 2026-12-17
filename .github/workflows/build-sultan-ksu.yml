@@ -15,19 +15,19 @@ on:
         required: true
         type: choice
         options:
-          - 'lsm'
-          - 'manual'
           - 'all'
-        default: 'lsm'
+          - 'manual'
+          - 'lsm'
+        default: 'all'
       enable_susfs:
         description: 'SuSFS Integration'
         required: true
         type: choice
         options:
+          - 'all'
           - 'true'
           - 'false'
-          - 'all'
-        default: 'true'
+        default: 'all'
       use_ccache:
         description: 'Enable Ccache Acceleration'
         required: true
@@ -109,7 +109,7 @@ jobs:
         run: bash .github/scripts/fetch_pinned_upstream_patches.sh "$RUNNER_TEMP/upstream-patches"
       - id: set-matrix
         run: |
-          SUSFS_INPUT="${{ github.event.inputs.enable_susfs || 'true' }}"
+          SUSFS_INPUT="${{ github.event.inputs.enable_susfs || 'all' }}"
           if [ "$SUSFS_INPUT" = "all" ]; then
             echo "susfs_matrix=[\"true\", \"false\"]" >> "$GITHUB_OUTPUT"
           else
@@ -118,7 +118,7 @@ jobs:
 
   build_manual:
     name: Manual Hook (SUSFS=${{ matrix.enable_susfs }})
-    if: github.event.inputs.hook_mode == 'all' || github.event.inputs.hook_mode == 'manual'
+    if: github.event.inputs.hook_mode == 'all' || github.event.inputs.hook_mode == 'manual' || github.event.inputs.hook_mode == '' || github.event_name != 'workflow_dispatch'
     needs: matrix_prep
     runs-on: ubuntu-24.04
     strategy:
@@ -1280,6 +1280,8 @@ jobs:
           UPSTREAM_PATCH_COMMIT: ${{ needs.matrix_prep.outputs.upstream_patch_commit }}
           PATCH11_SHA256: ${{ needs.matrix_prep.outputs.patch11_sha256 }}
           PATCH51_SHA256: ${{ needs.matrix_prep.outputs.patch51_sha256 }}
+          MANUAL_RESULT: ${{ needs.build_manual.result }}
+          LSM_RESULT: ${{ needs.build_lsm.result }}
         run: |
           DATE=$(date +"%y%m%d")
           TAG="${DATE}-sultan"
@@ -1319,6 +1321,31 @@ jobs:
           RELEASE_TITLE="Pixel 7 Sultan Kernel ${KERNEL_VER}"
           BUILD_TIME="$(date -u +'%Y-%m-%d %H:%M:%S UTC')"
 
+          # Never publish a partial release silently: work out which
+          # expected variants are missing and say so in the notes.
+          HOOK_MODE="${{ github.event.inputs.hook_mode || 'all' }}"
+          SUSFS_INPUT="${{ github.event.inputs.enable_susfs || 'all' }}"
+          MISSING_VARIANTS=""
+          for hook in manual lsm; do
+            if [ "$HOOK_MODE" != "all" ] && [ "$HOOK_MODE" != "$hook" ]; then continue; fi
+            for susfs in true false; do
+              if [ "$SUSFS_INPUT" != "all" ] && [ "$SUSFS_INPUT" != "$susfs" ]; then continue; fi
+              if [ "$susfs" = "true" ]; then
+                pattern="KSU_Sultan_gs201_*-${hook}-SUSFS_*.zip"
+                label="${hook}+SuSFS"
+              else
+                pattern="KSU_Sultan_gs201_*-${hook}-[0-9]*.zip"
+                label="${hook} (no SuSFS)"
+              fi
+              if ! find ./all_artifacts -name "$pattern" -type f | grep -q .; then
+                MISSING_VARIANTS="${MISSING_VARIANTS} ${label}"
+              fi
+            done
+          done
+          if [ -n "$MISSING_VARIANTS" ]; then
+            echo "::warning::Partial release, missing variants:${MISSING_VARIANTS} (manual=${MANUAL_RESULT}, lsm=${LSM_RESULT})"
+          fi
+
           {
             echo "## 📱 Pixel 7 Sultan Kernel"
             echo ""
@@ -1335,6 +1362,10 @@ jobs:
               echo "| **xxksu_susfs_patch** | \`$UPSTREAM_PATCH_COMMIT\` |"
               echo "| **Patch 11 sha256** | \`$PATCH11_SHA256\` |"
               echo "| **Patch 51 sha256** | \`$PATCH51_SHA256\` |"
+            fi
+            if [ -n "$MISSING_VARIANTS" ]; then
+              echo ""
+              echo "> ⚠️ **Partial release**: the following variants failed to build and are **missing** from this release:${MISSING_VARIANTS} (manual job: \`${MANUAL_RESULT}\`, lsm job: \`${LSM_RESULT}\`)."
             fi
           } > release_body.md
 

@@ -28,19 +28,19 @@ on:
         required: true
         type: choice
         options:
-          - 'lsm'
-          - 'manual'
           - 'all'
-        default: 'lsm'
+          - 'manual'
+          - 'lsm'
+        default: 'all'
       enable_susfs:
         description: 'SuSFS Integration'
         required: true
         type: choice
         options:
+          - 'all'
           - 'true'
           - 'false'
-          - 'all'
-        default: 'true'
+        default: 'all'
       enable_bbrv3:
         description: 'BBRv3 Congestion Control'
         required: false
@@ -111,14 +111,14 @@ jobs:
             echo "target_matrix=[\"$TARGET_INPUT\"]" >> "$GITHUB_OUTPUT"
           fi
 
-          HOOK_INPUT="${{ github.event.inputs.hook_mode || 'lsm' }}"
+          HOOK_INPUT="${{ github.event.inputs.hook_mode || 'all' }}"
           if [ "$HOOK_INPUT" = "all" ]; then
             echo 'hook_matrix=["lsm", "manual"]' >> "$GITHUB_OUTPUT"
           else
             echo "hook_matrix=[\"$HOOK_INPUT\"]" >> "$GITHUB_OUTPUT"
           fi
 
-          SUSFS_INPUT="${{ github.event.inputs.enable_susfs || 'true' }}"
+          SUSFS_INPUT="${{ github.event.inputs.enable_susfs || 'all' }}"
           if [ "$SUSFS_INPUT" = "all" ]; then
             echo 'susfs_matrix=["true", "false"]' >> "$GITHUB_OUTPUT"
           else
