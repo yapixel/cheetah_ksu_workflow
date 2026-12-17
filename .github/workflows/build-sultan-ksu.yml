@@ -1282,6 +1282,7 @@ jobs:
           PATCH51_SHA256: ${{ needs.matrix_prep.outputs.patch51_sha256 }}
           MANUAL_RESULT: ${{ needs.build_manual.result }}
           LSM_RESULT: ${{ needs.build_lsm.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           DATE=$(date +"%y%m%d")
           TAG="${DATE}-sultan"
@@ -1318,8 +1319,7 @@ jobs:
             KSU_DISPLAY="\`$KSU_BRANCH\` (\`$KSU_VER\`)"
           fi
 
-          RELEASE_TITLE="Pixel 7 Sultan Kernel ${KERNEL_VER}"
-          BUILD_TIME="$(date -u +'%Y-%m-%d %H:%M:%S UTC')"
+          BUILD_TIME="$(date -u +'%Y-%m-%d %H:%M UTC')"
 
           # Never publish a partial release silently: work out which
           # expected variants are missing and say so in the notes.
@@ -1346,28 +1346,24 @@ jobs:
             echo "::warning::Partial release, missing variants:${MISSING_VARIANTS} (manual=${MANUAL_RESULT}, lsm=${LSM_RESULT})"
           fi
 
-          {
-            echo "## 📱 Pixel 7 Sultan Kernel"
-            echo ""
-            echo "### 🚀 Build Info"
-            echo "| Item | Details |"
-            echo "| :--- | :--- |"
-            echo "| **Device** | Google Pixel 7 / 7 Pro (\`gs201\` — Cheetah / Panther) |"
-            echo "| **Kernel Base** | \`Sultan Kernel (Linux $KERNEL_VER)\` |"
-            echo "| **KernelSU** | $KSU_DISPLAY |"
-            echo "| **SuSFS** | $SUSFS_DISPLAY |"
-            echo "| **Compiler** | \`$TOOLCHAIN_DISPLAY\` |"
-            echo "| **Build Date** | \`$BUILD_TIME\` |"
-            if [ -n "$UPSTREAM_PATCH_COMMIT" ]; then
-              echo "| **xxksu_susfs_patch** | \`$UPSTREAM_PATCH_COMMIT\` |"
-              echo "| **Patch 11 sha256** | \`$PATCH11_SHA256\` |"
-              echo "| **Patch 51 sha256** | \`$PATCH51_SHA256\` |"
-            fi
-            if [ -n "$MISSING_VARIANTS" ]; then
-              echo ""
-              echo "> ⚠️ **Partial release**: the following variants failed to build and are **missing** from this release:${MISSING_VARIANTS} (manual job: \`${MANUAL_RESULT}\`, lsm job: \`${LSM_RESULT}\`)."
-            fi
-          } > release_body.md
+          # Unified release page template (title/body) shared by all
+          # three kernel lines; see .github/scripts/release_notes.sh.
+          TITLE_PREFIX="Pixel 7 · Sultan ${KERNEL_VER}" \
+          RELEASE_DATE="$(date -u +%F)" \
+          TAG="$TAG" \
+          DEVICE_ROW="Google Pixel 7 / 7 Pro (\`gs201\` — Cheetah / Panther)" \
+          KERNEL_BASE="\`Sultan Kernel (Linux $KERNEL_VER)\`" \
+          KSU_DISPLAY="$KSU_DISPLAY" \
+          SUSFS_DISPLAY="$SUSFS_DISPLAY" \
+          TOOLCHAIN_DISPLAY="$TOOLCHAIN_DISPLAY" \
+          BUILD_TIME="$BUILD_TIME" \
+          PATCH51_LABEL="Patch 51 (Sultan) sha256" \
+          MISSING_VARIANTS="$MISSING_VARIANTS" \
+          ZIP_DIR="./all_artifacts" \
+          TITLE_OUT="release_title.txt" \
+          BODY_OUT="release_body.md" \
+            bash .github/scripts/release_notes.sh
+          RELEASE_TITLE="$(cat release_title.txt)"
 
           # Release API calls intermittently return HTTP 403 "Resource not
           # accessible by integration" (2026-12-17, twice: create and edit),

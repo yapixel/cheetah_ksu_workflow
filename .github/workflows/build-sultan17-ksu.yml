@@ -726,6 +726,7 @@ jobs:
           UPSTREAM_PATCH_COMMIT: ${{ needs.matrix_prep.outputs.upstream_patch_commit }}
           PATCH11_SHA256: ${{ needs.matrix_prep.outputs.patch11_sha256 }}
           PATCH51_SHA256: ${{ needs.matrix_prep.outputs.patch51_sha256 }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           DATE=$(date +"%y%m%d")
           TAG="${DATE}-sultan17"
@@ -767,45 +768,39 @@ jobs:
           fi
 
           if [ "$TARGET_CHOICE" = "all" ]; then
-            RELEASE_TITLE="Google Pixel Sultan 17 Kernel ${KERNEL_VER} (GS201 / Zuma / ZumaPro)"
+            TITLE_PREFIX="Pixel 7/8/9 · Sultan17 ${KERNEL_VER}"
             DEVICE_ROW="Google Pixel 7 / 8 / 9 Series (\`gs201\`, \`zuma\`, \`zumapro\`)"
           elif [ "$TARGET_CHOICE" = "zuma" ]; then
-            RELEASE_TITLE="Pixel 8 Sultan 17 Kernel ${KERNEL_VER} (Zuma)"
+            TITLE_PREFIX="Pixel 8 · Sultan17 ${KERNEL_VER}"
             DEVICE_ROW="Google Pixel 8 / 8 Pro / 8a (\`zuma\` — Shiba / Husky / Akita)"
           elif [ "$TARGET_CHOICE" = "zumapro" ]; then
-            RELEASE_TITLE="Pixel 9 Sultan 17 Kernel ${KERNEL_VER} (ZumaPro)"
+            TITLE_PREFIX="Pixel 9 · Sultan17 ${KERNEL_VER}"
             DEVICE_ROW="Google Pixel 9 / 9 Pro / 9 Pro XL / 9 Pro Fold (\`zumapro\` — Tokay / Caimito / Comet)"
           else
-            RELEASE_TITLE="Pixel 7 Sultan 17 Kernel ${KERNEL_VER} (GS201)"
+            TITLE_PREFIX="Pixel 7 · Sultan17 ${KERNEL_VER}"
             DEVICE_ROW="Google Pixel 7 / 7 Pro / 7a (\`gs201\` — Cheetah / Panther / Lynx)"
           fi
 
-          BUILD_TIME="$(date -u +'%Y-%m-%d %H:%M:%S UTC')"
+          BUILD_TIME="$(date -u +'%Y-%m-%d %H:%M UTC')"
 
-          {
-            echo "## 📱 Sultan 17 Kernel (Android 17 CP3A)"
-            echo ""
-            echo "### 🚀 Build Info"
-            echo "| Item | Details |"
-            echo "| :--- | :--- |"
-            echo "| **Device(s)** | $DEVICE_ROW |"
-            echo "| **Kernel Base** | \`Sultan 17 (Linux $KERNEL_VER / $S_REF_INPUT)\` |"
-            echo "| **BBRv3** | \`v3 (2026-09 native 144-byte in-tree, default)\` |"
-            echo "| **KernelSU** | $KSU_DISPLAY |"
-            echo "| **SuSFS** | $SUSFS_DISPLAY |"
-            echo "| **Compiler** | \`$TOOLCHAIN_DISPLAY\` |"
-            echo "| **Build Date** | \`$BUILD_TIME\` |"
-            if [ -n "$UPSTREAM_PATCH_COMMIT" ]; then
-              echo "| **xxksu_susfs_patch** | \`$UPSTREAM_PATCH_COMMIT\` |"
-              echo "| **Patch 11 sha256** | \`$PATCH11_SHA256\` |"
-              echo "| **Patch 51 sha256** | \`$PATCH51_SHA256\` |"
-            fi
-            echo ""
-            echo "### 📦 Included Files"
-            echo '```'
-            ls -lh ./all_artifacts/*.zip | awk '{print $9, "(" $5 ")"}' | sed 's|./all_artifacts/||'
-            echo '```'
-          } > release_body.md
+          # Unified release page template (title/body) shared by all
+          # three kernel lines; see .github/scripts/release_notes.sh.
+          TITLE_PREFIX="$TITLE_PREFIX" \
+          RELEASE_DATE="$(date -u +%F)" \
+          TAG="$TAG" \
+          DEVICE_ROW="$DEVICE_ROW" \
+          KERNEL_BASE="\`Sultan 17 (Linux $KERNEL_VER / $S_REF_INPUT)\`" \
+          KSU_DISPLAY="$KSU_DISPLAY" \
+          SUSFS_DISPLAY="$SUSFS_DISPLAY" \
+          TOOLCHAIN_DISPLAY="$TOOLCHAIN_DISPLAY" \
+          BUILD_TIME="$BUILD_TIME" \
+          EXTRA_ROWS="| **BBRv3** | \`v3 (2026-09 native 144-byte in-tree, default)\` |" \
+          PATCH51_LABEL="Patch 51 (Sultan) sha256" \
+          ZIP_DIR="./all_artifacts" \
+          TITLE_OUT="release_title.txt" \
+          BODY_OUT="release_body.md" \
+            bash .github/scripts/release_notes.sh
+          RELEASE_TITLE="$(cat release_title.txt)"
 
           # Release API calls intermittently return HTTP 403 "Resource not
           # accessible by integration" (2026-12-17, twice: create and edit),
