@@ -578,7 +578,7 @@ jobs:
         run: |
           cp common/out/arch/arm64/boot/Image AK3/Image
 
-          DATE=$(date +"%y%m%d")
+          DATE=$(date -u +"%y%m%d")
           K_VER="${{ env.KSU_VER || steps.meta.outputs.ksu_ver }}"
           if [ -z "$K_VER" ] || [ "$K_VER" = "unknown" ]; then
             if [ -f "common/KernelSU/kernel/Makefile" ]; then
@@ -694,7 +694,7 @@ jobs:
       - name: Generate Release Notes
         id: release_notes
         run: |
-          DATE=$(date +"%Y-%m-%d")
+          DATE=$(date -u +"%Y-%m-%d")
           TIME=$(date -u +"%H:%M:%S UTC")
           KSU_BRANCH="${{ github.event.inputs.ksu_branch || 'rebase' }}"
 
@@ -718,7 +718,7 @@ jobs:
           # three kernel lines; see .github/scripts/release_notes.sh.
           TITLE_PREFIX="Pixel 7 · GKI ${KERNEL_VER_FULL:-${KERNEL_VER:-6.1}}" \
           RELEASE_DATE="$DATE" \
-          TAG="$(date +"%y%m%d")-gki" \
+          TAG="$(date -u +"%y%m%d")-gki" \
           DEVICE_ROW="Google Pixel 7 Series (\`gs201\` / Pantah)" \
           KERNEL_BASE="\`Linux ${KERNEL_VER_FULL} (Pantah 15260412)\`" \
           KSU_DISPLAY="$KSU_DISPLAY" \
@@ -735,7 +735,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG_NAME="$(date +"%y%m%d")-gki"
+          TAG_NAME="$(date -u +"%y%m%d")-gki"
           TITLE="$(cat release_title.txt)"
 
           echo "🚀 Publishing/Updating release for tag: $TAG_NAME"
