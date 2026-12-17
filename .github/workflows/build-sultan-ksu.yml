@@ -1369,16 +1369,30 @@ jobs:
             fi
           } > release_body.md
 
+          # Release API calls intermittently return HTTP 403 "Resource not
+          # accessible by integration" (2026-12-17, twice: create and edit),
+          # while the same token succeeds on retry. Retry each call; all are
+          # idempotent. Edit first so a failed edit cannot leave new assets
+          # under stale notes, and omit --target on edit: the tag already
+          # exists, so target_commitish is meaningless there.
+          retry() {
+            local attempt
+            for attempt in 1 2 3; do
+              "$@" && return 0
+              echo "::warning::attempt ${attempt} failed: $*"
+              sleep $((attempt * 15))
+            done
+            return 1
+          }
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "⚡ Release $TAG already exists for today. Overwriting assets and updating release..."
-            gh release upload "$TAG" $ZIP_FILES --clobber
-            gh release edit "$TAG" \
-              --target "${{ github.sha }}" \
+            retry gh release edit "$TAG" \
               --title "$RELEASE_TITLE" \
               --notes-file release_body.md
+            retry gh release upload "$TAG" $ZIP_FILES --clobber
           else
             echo "🚀 Creating new release for $TAG..."
-            gh release create "$TAG" $ZIP_FILES \
+            retry gh release create "$TAG" $ZIP_FILES \
               --target "${{ github.sha }}" \
               --title "$RELEASE_TITLE" \
               --notes-file release_body.md
