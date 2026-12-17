@@ -93,7 +93,15 @@ jobs:
       target_matrix: ${{ steps.set-matrix.outputs.target_matrix }}
       hook_matrix: ${{ steps.set-matrix.outputs.hook_matrix }}
       susfs_matrix: ${{ steps.set-matrix.outputs.susfs_matrix }}
+      upstream_patch_commit: ${{ steps.pin-upstream.outputs.upstream_patch_commit }}
+      patch11_sha256: ${{ steps.pin-upstream.outputs.patch11_sha256 }}
+      patch51_sha256: ${{ steps.pin-upstream.outputs.patch51_sha256 }}
     steps:
+      - uses: actions/checkout@v6
+      - name: Pin upstream xxksu_susfs_patch version
+        id: pin-upstream
+        if: github.event.inputs.enable_susfs != 'false'
+        run: bash .github/scripts/fetch_pinned_upstream_patches.sh "$RUNNER_TEMP/upstream-patches"
       - id: set-matrix
         run: |
           TARGET_INPUT="${{ github.event.inputs.device_target || 'gs201' }}"
@@ -485,11 +493,18 @@ jobs:
 
           echo "✅ SuSFS files copied"
 
-          patch -p1 -l --fuzz=3 < <(curl -fsSL "https://raw.githubusercontent.com/yapixel/xxksu_susfs_patch/refs/heads/main/patches/sultan-android14-6.1/51_deinlined_susfs_hooks_sultan-android14-6.1.patch")
+          # Patches come from the single upstream commit pinned by matrix_prep
+          # (never a fresh curl of main); sha256 verified against its manifest.
+          PATCH_DIR="$RUNNER_TEMP/upstream-patches"
+          EXPECTED_PATCH11_SHA256="${{ needs.matrix_prep.outputs.patch11_sha256 }}" \
+          EXPECTED_PATCH51_SHA256="${{ needs.matrix_prep.outputs.patch51_sha256 }}" \
+            bash "${{ github.workspace }}/.github/scripts/fetch_pinned_upstream_patches.sh" \
+              "$PATCH_DIR" "${{ needs.matrix_prep.outputs.upstream_patch_commit }}"
+          patch -p1 -l --fuzz=3 < "$PATCH_DIR/51_deinlined_susfs_hooks_sultan-android14-6.1.patch"
 
           echo "🔧 Applying SuSFS patch to KernelSU..."
           cd KernelSU
-          if ! patch -p1 -l --fuzz=3 < <(curl -fsSL "https://raw.githubusercontent.com/yapixel/xxksu_susfs_patch/refs/heads/main/patches/xxksu/11_enable_susfs_for_ksu.patch"); then
+          if ! patch -p1 -l --fuzz=3 < "$PATCH_DIR/11_enable_susfs_for_ksu.patch"; then
             echo "❌ ERROR: Failed to apply KernelSU SuSFS patch"
             exit 1
           fi
@@ -708,6 +723,9 @@ jobs:
           KSU_BRANCH: ${{ github.event.inputs.ksu_branch || 'rebase' }}
           TARGET_CHOICE: ${{ github.event.inputs.device_target || 'gs201' }}
           S_REF_INPUT: ${{ github.event.inputs.sultan_ref || '17.0.0-cp3a' }}
+          UPSTREAM_PATCH_COMMIT: ${{ needs.matrix_prep.outputs.upstream_patch_commit }}
+          PATCH11_SHA256: ${{ needs.matrix_prep.outputs.patch11_sha256 }}
+          PATCH51_SHA256: ${{ needs.matrix_prep.outputs.patch51_sha256 }}
         run: |
           DATE=$(date +"%y%m%d")
           TAG="${DATE}-sultan17"
@@ -777,6 +795,11 @@ jobs:
             echo "| **SuSFS** | $SUSFS_DISPLAY |"
             echo "| **Compiler** | \`$TOOLCHAIN_DISPLAY\` |"
             echo "| **Build Date** | \`$BUILD_TIME\` |"
+            if [ -n "$UPSTREAM_PATCH_COMMIT" ]; then
+              echo "| **xxksu_susfs_patch** | \`$UPSTREAM_PATCH_COMMIT\` |"
+              echo "| **Patch 11 sha256** | \`$PATCH11_SHA256\` |"
+              echo "| **Patch 51 sha256** | \`$PATCH51_SHA256\` |"
+            fi
             echo ""
             echo "### 📦 Included Files"
             echo '```'
@@ -798,3 +821,19 @@ jobs:
               --title "$RELEASE_TITLE" \
               --notes-file release_body.md
           fi
+
+  notify_failure:
+    name: Notify Build Failure
+    if: failure()
+    needs: [matrix_prep, build, release]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v6
+      - name: Open or update failure issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NEEDS_JSON: ${{ toJson(needs) }}
+        run: bash .github/scripts/notify_build_failure.sh "build-sultan17-ksu"

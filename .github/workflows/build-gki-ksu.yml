@@ -458,10 +458,27 @@ jobs:
       - name: Apply Hook Patches
         if: matrix.hook_mode == 'manual'
         run: |
+          set -e
           cd common
           echo "Applying manual security hooks patches for GKI..."
-          patch -p1 -l < "${{ github.workspace }}/.github/patches/manual-security-hooks-v2.0.patch" || true
-          patch -p1 -l < "${{ github.workspace }}/.github/patches/scope-min-manual-hooks-v2.3.patch" || patch -p1 -l < "${{ github.workspace }}/.github/patches/xxksu/scope-min-manual-hooks-v2.2.patch" || true
+          # These hooks are required, not optional: manual mode sets
+          # CONFIG_KSU_LSM_SECURITY_HOOKS=n, so without them the kernel has
+          # no KSU hook call sites. Fail the job instead of silently
+          # shipping a hookless manual-hook kernel (Sultan lines already
+          # treat the same patches as required).
+          if ! patch -p1 -l < "${{ github.workspace }}/.github/patches/manual-security-hooks-v2.0.patch"; then
+            echo "::error::manual-security-hooks-v2.0.patch failed to apply; manual hook mode requires it"
+            exit 1
+          fi
+          if patch -p1 -l --dry-run < "${{ github.workspace }}/.github/patches/scope-min-manual-hooks-v2.3.patch" >/dev/null 2>&1; then
+            patch -p1 -l < "${{ github.workspace }}/.github/patches/scope-min-manual-hooks-v2.3.patch"
+          elif patch -p1 -l --dry-run < "${{ github.workspace }}/.github/patches/scope-min-manual-hooks-v2.2.patch" >/dev/null 2>&1; then
+            echo "::warning::scope-min-manual-hooks-v2.3.patch does not apply; falling back to v2.2"
+            patch -p1 -l < "${{ github.workspace }}/.github/patches/scope-min-manual-hooks-v2.2.patch"
+          else
+            echo "::error::Neither scope-min-manual-hooks v2.3 nor v2.2 applies; manual hook mode requires one of them"
+            exit 1
+          fi
 
       - name: Apply SuSFS Patches
         if: matrix.enable_susfs == 'true'
@@ -719,3 +736,19 @@ jobs:
             echo "Creating new release for tag $TAG_NAME..."
             gh release create "$TAG_NAME" release_files/*.zip --target "${{ github.sha }}" --title "$TITLE" --notes-file release_note.md
           fi
+
+  notify_failure:
+    name: Notify Build Failure
+    if: failure()
+    needs: [prepare_source, build, release]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v6
+      - name: Open or update failure issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NEEDS_JSON: ${{ toJson(needs) }}
+        run: bash .github/scripts/notify_build_failure.sh "build-gki-ksu"
