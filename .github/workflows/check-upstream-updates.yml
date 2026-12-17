@@ -44,6 +44,10 @@ jobs:
           SUSFS_BRANCH=$(jq -r '.susfs_branch // "gki-android14-6.1"' "$STATE_FILE")
           OLD_SUSFS_SHA=$(jq -r '.susfs_last_sha // ""' "$STATE_FILE")
 
+          PATCH_REPO=$(jq -r '.patch_repo // "yapixel/xxksu_susfs_patch"' "$STATE_FILE")
+          PATCH_BRANCH=$(jq -r '.patch_branch // "main"' "$STATE_FILE")
+          OLD_PATCH_SHA=$(jq -r '.patch_last_sha // ""' "$STATE_FILE")
+
           echo "🔍 Checking upstream KernelSU ($KSU_REPO:$KSU_BRANCH)..."
           NEW_KSU_SHA=$(curl -s -H "Accept: application/vnd.github.v3+json" -H "Authorization: token $GH_TOKEN" "https://api.github.com/repos/${KSU_REPO}/commits/${KSU_BRANCH}" | jq -r .sha)
           if [ -z "$NEW_KSU_SHA" ] || [ "$NEW_KSU_SHA" = "null" ]; then
@@ -54,13 +58,23 @@ jobs:
           echo "🔍 Checking upstream SuSFS ($SUSFS_REPO:$SUSFS_BRANCH)..."
           NEW_SUSFS_SHA=$(git ls-remote "$SUSFS_REPO" "refs/heads/${SUSFS_BRANCH}" | awk '{print $1}')
 
+          echo "🔍 Checking upstream patches ($PATCH_REPO:$PATCH_BRANCH)..."
+          NEW_PATCH_SHA=$(curl -s -H "Accept: application/vnd.github.v3+json" -H "Authorization: token $GH_TOKEN" "https://api.github.com/repos/${PATCH_REPO}/commits/${PATCH_BRANCH}" | jq -r .sha)
+          if [ -z "$NEW_PATCH_SHA" ] || [ "$NEW_PATCH_SHA" = "null" ]; then
+            echo "⚠️ Warning: Failed to query patch repo via API, falling back to git ls-remote..."
+            NEW_PATCH_SHA=$(git ls-remote "https://github.com/${PATCH_REPO}.git" "refs/heads/${PATCH_BRANCH}" | awk '{print $1}')
+          fi
+
           echo "=== Upstream Commit Comparison ==="
           echo "KernelSU Current:  $OLD_KSU_SHA"
           echo "KernelSU Upstream: $NEW_KSU_SHA"
           echo "SuSFS Current:     $OLD_SUSFS_SHA"
           echo "SuSFS Upstream:    $NEW_SUSFS_SHA"
+          echo "Patches Current:   $OLD_PATCH_SHA"
+          echo "Patches Upstream:  $NEW_PATCH_SHA"
 
           TRIGGER_BUILD="false"
+          TRIGGER_SULTAN="false"
           CHANGES_DESC=""
 
           if [ "$NEW_KSU_SHA" != "$OLD_KSU_SHA" ] && [ -n "$NEW_KSU_SHA" ] && [ "$NEW_KSU_SHA" != "null" ]; then
@@ -75,6 +89,12 @@ jobs:
             CHANGES_DESC="${CHANGES_DESC} SuSFS ($SUSFS_BRANCH: ${NEW_SUSFS_SHA:0:7})"
           fi
 
+          if [ "$NEW_PATCH_SHA" != "$OLD_PATCH_SHA" ] && [ -n "$NEW_PATCH_SHA" ] && [ "$NEW_PATCH_SHA" != "null" ]; then
+            echo "✨ xxksu_susfs_patch has new commit: ${NEW_PATCH_SHA:0:7}"
+            TRIGGER_SULTAN="true"
+            CHANGES_DESC="${CHANGES_DESC} xxksu_susfs_patch ($PATCH_BRANCH: ${NEW_PATCH_SHA:0:7})"
+          fi
+
           if [ "${{ github.event.inputs.force_trigger }}" = "true" ]; then
             echo "⚡ Force trigger requested by user!"
             TRIGGER_BUILD="true"
@@ -82,53 +102,74 @@ jobs:
           fi
 
           echo "trigger_build=$TRIGGER_BUILD" >> "$GITHUB_OUTPUT"
+          echo "trigger_sultan=$TRIGGER_SULTAN" >> "$GITHUB_OUTPUT"
           echo "new_ksu_sha=$NEW_KSU_SHA" >> "$GITHUB_OUTPUT"
           echo "new_susfs_sha=$NEW_SUSFS_SHA" >> "$GITHUB_OUTPUT"
+          echo "new_patch_sha=$NEW_PATCH_SHA" >> "$GITHUB_OUTPUT"
           echo "changes_desc=$CHANGES_DESC" >> "$GITHUB_OUTPUT"
 
-      - name: Update State File and Commit
-        if: steps.check_upstream.outputs.trigger_build == 'true'
-        run: |
-          set -e
-          NEW_KSU_SHA="${{ steps.check_upstream.outputs.new_ksu_sha }}"
-          NEW_SUSFS_SHA="${{ steps.check_upstream.outputs.new_susfs_sha }}"
-          TIMESTAMP=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-          STATE_FILE=".github/upstream_state.json"
-
-          jq --arg ksu "$NEW_KSU_SHA" --arg susfs "$NEW_SUSFS_SHA" --arg time "$TIMESTAMP"             '.ksu_last_sha = $ksu | .susfs_last_sha = $susfs | .last_updated = $time'             "$STATE_FILE" > "${STATE_FILE}.tmp" && mv "${STATE_FILE}.tmp" "$STATE_FILE"
-
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add "$STATE_FILE"
-          
-          if git diff --staged --quiet; then
-            echo "No state changes to commit."
-          else
-            git commit -m "chore(upstream): sync state to ${NEW_KSU_SHA:0:7} (KSU) & ${NEW_SUSFS_SHA:0:7} (SuSFS)"
-            git push origin HEAD:${{ github.ref_name }}
-          fi
-
+      # Dispatch BEFORE advancing state: if dispatch fails, state stays
+      # behind and the next poll retries instead of silently skipping
+      # this upstream version. (A dispatched build that later fails opens
+      # a failure issue from the build workflow itself.)
       - name: Trigger Build Workflows
-        if: steps.check_upstream.outputs.trigger_build == 'true'
+        if: steps.check_upstream.outputs.trigger_build == 'true' || steps.check_upstream.outputs.trigger_sultan == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          echo "🚀 Triggering Build Google KSU..."
-          gh workflow run build-gki-ksu.yml --ref "${{ github.ref_name }}"
-          
-          echo "🚀 Triggering Build Sultan KSU..."
-          gh workflow run build-sultan-ksu.yml --ref "${{ github.ref_name }}"
+          set -e
+          TRIGGERED=""
+          if [ "${{ steps.check_upstream.outputs.trigger_build }}" = "true" ] || [ "${{ steps.check_upstream.outputs.trigger_sultan }}" = "true" ]; then
+            echo "🚀 Triggering Build Sultan KSU..."
+            gh workflow run build-sultan-ksu.yml --ref "${{ github.ref_name }}"
+            TRIGGERED="build-sultan-ksu.yml"
+          fi
+          if [ "${{ steps.check_upstream.outputs.trigger_build }}" = "true" ]; then
+            echo "🚀 Triggering Build Google KSU..."
+            gh workflow run build-gki-ksu.yml --ref "${{ github.ref_name }}"
+            TRIGGERED="${TRIGGERED} & build-gki-ksu.yml"
+          fi
 
           echo "### 🚀 Upstream Update Detected & CI Triggered" >> $GITHUB_STEP_SUMMARY
           echo "- **Trigger Reason**: ${{ steps.check_upstream.outputs.changes_desc }}" >> $GITHUB_STEP_SUMMARY
           echo "- **KernelSU Commit**: \`${{ steps.check_upstream.outputs.new_ksu_sha }}\`" >> $GITHUB_STEP_SUMMARY
           echo "- **SuSFS Commit**: \`${{ steps.check_upstream.outputs.new_susfs_sha }}\`" >> $GITHUB_STEP_SUMMARY
-          echo "- **Triggered Workflows**: \`build-gki-ksu.yml\` & \`build-sultan-ksu.yml\`" >> $GITHUB_STEP_SUMMARY
+          echo "- **xxksu_susfs_patch Commit**: \`${{ steps.check_upstream.outputs.new_patch_sha }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "- **Triggered Workflows**: \`${TRIGGERED}\`" >> $GITHUB_STEP_SUMMARY
+
+      - name: Update State File and Commit
+        if: steps.check_upstream.outputs.trigger_build == 'true' || steps.check_upstream.outputs.trigger_sultan == 'true'
+        run: |
+          set -e
+          NEW_KSU_SHA="${{ steps.check_upstream.outputs.new_ksu_sha }}"
+          NEW_SUSFS_SHA="${{ steps.check_upstream.outputs.new_susfs_sha }}"
+          NEW_PATCH_SHA="${{ steps.check_upstream.outputs.new_patch_sha }}"
+          TIMESTAMP=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+          STATE_FILE=".github/upstream_state.json"
+
+          jq --arg ksu "$NEW_KSU_SHA" --arg susfs "$NEW_SUSFS_SHA" --arg patch "$NEW_PATCH_SHA" --arg time "$TIMESTAMP" \
+            '.ksu_last_sha = $ksu | .susfs_last_sha = $susfs
+             | .patch_repo = (.patch_repo // "yapixel/xxksu_susfs_patch")
+             | .patch_branch = (.patch_branch // "main")
+             | .patch_last_sha = $patch | .last_updated = $time' \
+            "$STATE_FILE" > "${STATE_FILE}.tmp" && mv "${STATE_FILE}.tmp" "$STATE_FILE"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add "$STATE_FILE"
+
+          if git diff --staged --quiet; then
+            echo "No state changes to commit."
+          else
+            git commit -m "chore(upstream): sync state to ${NEW_KSU_SHA:0:7} (KSU) & ${NEW_SUSFS_SHA:0:7} (SuSFS) & ${NEW_PATCH_SHA:0:7} (patches)"
+            git push origin HEAD:${{ github.ref_name }}
+          fi
 
       - name: Report No Update
-        if: steps.check_upstream.outputs.trigger_build != 'true'
+        if: steps.check_upstream.outputs.trigger_build != 'true' && steps.check_upstream.outputs.trigger_sultan != 'true'
         run: |
           echo "### 💤 Upstream Check Completed" >> $GITHUB_STEP_SUMMARY
-          echo "- **Status**: No new commits detected in upstream KernelSU or SuSFS." >> $GITHUB_STEP_SUMMARY
+          echo "- **Status**: No new commits detected in upstream KernelSU, SuSFS or xxksu_susfs_patch." >> $GITHUB_STEP_SUMMARY
           echo "- **Current KernelSU SHA**: \`${{ steps.check_upstream.outputs.new_ksu_sha }}\`" >> $GITHUB_STEP_SUMMARY
           echo "- **Current SuSFS SHA**: \`${{ steps.check_upstream.outputs.new_susfs_sha }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "- **Current xxksu_susfs_patch SHA**: \`${{ steps.check_upstream.outputs.new_patch_sha }}\`" >> $GITHUB_STEP_SUMMARY
