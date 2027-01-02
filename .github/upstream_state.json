@@ -1,12 +1,12 @@
 {
   "ksu_repo": "RexxSU/KernelSU",
   "ksu_branch": "rebase",
-  "ksu_last_sha": "02145c10664a4e4e123f44a4ee14b648b625001b",
+  "ksu_last_sha": "e3b6eb54765e0638fa7c4b65cb6d141a2791648e",
   "susfs_repo": "https://gitlab.com/simonpunk/susfs4ksu.git",
   "susfs_branch": "gki-android14-6.1",
   "susfs_last_sha": "46a45be8e025e795535ce8170084db85f698321d",
   "patch_repo": "yapixel/xxksu_susfs_patch",
   "patch_branch": "main",
   "patch_last_sha": "f7ed3d113ebb9696156e7059417d61da89ad71d3",
-  "last_updated": "2027-01-01T19:13:27Z"
+  "last_updated": "2027-01-02T01:45:49Z"
 }
